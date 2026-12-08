@@ -23,6 +23,11 @@ One JSON Lines file per drive in `Android/data/net.meshdrive.app/files/drives/`,
 format the coverage map viewer reads (`coverage-viewer/drive-log-format.md` in the project
 files). Use **Share all** in the app to send the logs to your computer or Drive.
 
+## Viewing logs
+
+Open the logs in the viewer at https://jzehner86.github.io/meshdrive/ (source in `viewer/`).
+It maps coverage squares, where adverts were heard and how strong they were. See `viewer/README.md`.
+
 ## Using it
 
 1. Close the official MeshCore app (the radio serves one app at a time).
