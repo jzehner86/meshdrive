@@ -60,7 +60,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:left;colo
     <h2>Coverage of cells driven</h2>
     <div class="bar" id="bar"></div>
     <div class="legend" id="legend"></div>
-    <p class="note">Advert dots: big = heard straight from the node, small = relayed. Teal is at or above the good line, amber below.</p>
+    <p class="note">Advert dots: big = heard straight from the node, small = relayed. Teal is at or above the good line, amber below. Brown pins are repeaters heard on the drive, grey pins are known repeaters that were not heard.</p>
     <p class="note" id="sampleNote">Sample data: a made-up 85-minute drive on grid roads near Ames, Iowa, with three made-up repeaters.</p>
     <div class="warn" id="tileWarn">Street tiles can't load inside the Claude viewer. Open the downloaded HTML file in a normal browser to see roads under the grid.</div>
     <div class="warn" id="parseWarn"></div>
@@ -117,12 +117,17 @@ function load(texts,isSample){
   D=parse(texts);$('sampleNote').style.display=isSample?'block':'none';
   const w=$('parseWarn');w.style.display=D.bad?'block':'none';w.textContent=D.bad?`${D.bad} line(s) could not be read and were skipped.`:'';
   const reps=new Map();
+  const place=(id,lat,lon,name,role)=>{if(!id)return;const r=rep(reps,id);if(name)r.name=name;if(role)r.role=role;
+    if(isFinite(lat)&&isFinite(lon)&&(lat||lon)&&lat!==null&&lon!==null){r.lat=+lat;r.lon=+lon}};
   for(const e of D.ev){
-    if(e.type==='rx'&&e.via&&!e._off){const r=rep(reps,e.via);r.n++;if(e.snr>r.best)r.best=e.snr;if(e.src&&e.src.toLowerCase().startsWith(e.via.toLowerCase())){if(e.src_name)r.name=e.src_name;if(isFinite(e.src_lat)&&isFinite(e.src_lon)&&(e.src_lat||e.src_lon)){r.lat=e.src_lat;r.lon=e.src_lon}}}
-    if(e.type==='probe'&&e.ok&&Array.isArray(e.replies))for(const q of e.replies){const r=rep(reps,q.id||q.node);r.n++;const s=Math.min(q.snr_out,q.snr_back);if(s>r.best)r.best=s;if(q.name)r.name=q.name}
+    if(e.type==='node')place(e.id||e.src,e.src_lat,e.src_lon,e.src_name,e.src_role);
+    if(e.type==='rx'&&e.src)place(e.src,e.src_lat,e.src_lon,e.src_name,e.src_role);
+    if(e.type==='rx'&&e.via&&!e._off){const r=rep(reps,e.via);r.n++;if(e.snr>r.best)r.best=e.snr;if(!r.name&&e.via_name)r.name=e.via_name}
+    if(e.type==='probe'&&e.ok&&Array.isArray(e.replies))for(const q of e.replies){place(q.id||q.node,q.src_lat,q.src_lon,q.name);const r=rep(reps,q.id||q.node);r.n++;const s=Math.min(q.snr_out,q.snr_back);if(s>r.best)r.best=s}
+    if(e.type==='probe'&&e.target)place(e.target,e.target_lat,e.target_lon,e.target_name);
   }
   D.reps=reps;
-  const sel=$('rep'),cur=sel.value;sel.innerHTML='<option value="">All repeaters</option>'+[...reps.values()].sort((a,b)=>b.n-a.n).map(r=>`<option value="${esc(r.id)}">${esc(r.name||r.id)}</option>`).join('');
+  const sel=$('rep'),cur=sel.value;sel.innerHTML='<option value="">All repeaters</option>'+[...reps.values()].filter(r=>r.n).sort((a,b)=>b.n-a.n).map(r=>`<option value="${esc(r.id)}">${esc(r.name||r.id)}</option>`).join('');
   sel.value=reps.has(cur)?cur:'';
   render(true);
 }
@@ -174,7 +179,7 @@ function render(fit){
   if($('showTrack').checked){const segs=[];let cur=[];for(const e of D.ev){if(e.type!=='gps')continue;if(e._off){if(cur.length>1)segs.push(cur);cur=[];continue}cur.push([e.lat,e.lon])}if(cur.length>1)segs.push(cur);
     layers.track=L.polyline(segs,{color:"#d6127e",weight:1.5,opacity:.7}).addTo(map)}
   const rg=L.layerGroup();
-  for(const r of D.reps.values())if(r.lat!=null){L.circleMarker([r.lat,r.lon],{radius:7,color:'#fff',weight:2,fillColor:'#a8551b',fillOpacity:1}).bindTooltip(r.name||r.id,{permanent:true,direction:'right',className:'rlabel',offset:[8,0]}).bindPopup(`<b>${esc(r.name||r.id)}</b><br>Hash ${esc(r.id)}<br>Best SNR ${esc(fmt(r.best))}`).addTo(rg)}
+  for(const r of D.reps.values())if(r.lat!=null&&(!r.role||r.role==='repeater'||r.n)){L.circleMarker([r.lat,r.lon],{radius:r.n?7:5,color:'#fff',weight:2,fillColor:r.n?'#a8551b':'#8a969c',fillOpacity:1}).bindTooltip(r.name||r.id,{permanent:true,direction:'right',className:'rlabel',offset:[8,0]}).bindPopup(`<b>${esc(r.name||r.id)}</b><br>Hash ${esc(r.id)}<br>${r.n?`Heard ${r.n} times, best SNR ${esc(fmt(r.best))}`:'Not heard on this drive'}`).addTo(rg)}
   for(const e of D.ev)if(e.type==='mark')L.circleMarker([e.lat,e.lon],{radius:5,color:'#13242e',weight:2,fillColor:'#fff',fillOpacity:1}).bindPopup(esc(e.text)).addTo(rg);
   layers.reps=rg.addTo(map);
   if(fit&&list.length)map.fitBounds(L.latLngBounds(list.flatMap(c=>c.b)),{padding:[20,20]});
@@ -182,13 +187,13 @@ function render(fit){
   const n={good:0,weak:0,none:0,untested:0};for(const c of list)n[c.status]++;const tot=list.length||1;
   $('bar').innerHTML=['good','weak','none'].map(s=>`<i style="width:${n[s]/tot*100}%;background:${COL[s]}" title="${NAMES[s]}"></i>`).join('');
   $('legend').innerHTML=Object.keys(n).map(s=>`<span class="sw" style="background:${COL[s]}"></span><span>${NAMES[s]}</span><span class="num">${n[s]} · ${Math.round(n[s]/tot*100)}%</span>`).join('');
-  $('reps').innerHTML=[...D.reps.values()].sort((a,b)=>b.n-a.n).map(r=>`<tr><td>${esc(r.name||'Unknown')}<br><span class="note">${esc(r.id)}</span></td><td class="num">${r.n}</td><td class="num">${esc(fmt(r.best))}</td></tr>`).join('')||'<tr><td colspan="3">Nothing heard</td></tr>';
+  $('reps').innerHTML=[...D.reps.values()].filter(r=>r.n).sort((a,b)=>b.n-a.n).map(r=>`<tr><td>${esc(r.name||'Unknown')}<br><span class="note">${esc(r.id)}</span></td><td class="num">${r.n}</td><td class="num">${esc(fmt(r.best))}</td></tr>`).join('')||'<tr><td colspan="3">Nothing heard</td></tr>';
   const gps=D.ev.filter(e=>e.type==='gps');let km=0;for(let i=1;i<gps.length;i++){if(gps[i]._off)continue;km+=dist(gps[i-1],gps[i])}
   const t0=gps[0]?._t,t1=gps.at(-1)?._t,s=D.sessions[0]||{};
   const pr=D.ev.filter(e=>e.type==='probe'),ok=pr.filter(e=>e.ok).length;
   const rows=[['Logs',String(D.sessions.length||1)],['Date',t0?new Date(t0).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):'–'],['Duration',t0?Math.round((t1-t0)/60000)+' min':'–'],['Driven',km.toFixed(1)+' km ('+(km/1.609).toFixed(1)+' mi)'],['Discover probes',`${pr.length} (${ok} answered)`],['Radio',[s.radio?.model,s.radio?.fw&&'fw '+s.radio.fw].filter(Boolean).join(', ')||'–'],['LoRa',s.lora?`${s.lora.freq_mhz} MHz, BW ${s.lora.bw_khz}, SF${s.lora.sf}`:'–'],['Antenna',s.vehicle||'–']];
   $('drive').innerHTML=rows.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
-  $('subtitle').textContent=`${km.toFixed(1)} km driven · ${list.length} cells · ${D.reps.size} repeaters heard`;
+  $('subtitle').textContent=`${km.toFixed(1)} km driven · ${list.length} cells · ${[...D.reps.values()].filter(r=>r.n).length} repeaters heard`;
   D.last=list;
 }
 function dist(a,b){const R=6371,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lon-a.lon)*r,h=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
