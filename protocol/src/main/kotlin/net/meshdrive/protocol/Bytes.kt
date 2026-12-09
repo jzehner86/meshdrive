@@ -13,7 +13,32 @@ internal fun ByteArray.cString(from: Int, maxLen: Int): String {
     if (from >= end) return ""
     var stop = from
     while (stop < end && this[stop].toInt() != 0) stop++
-    return String(this, from, stop - from, Charsets.UTF_8)
+    return cleanText(String(this, from, stop - from, Charsets.UTF_8))
+}
+
+/** MeshCore node names are at most 32 bytes in firmware; nothing legitimate is longer. */
+const val MAX_TEXT_CHARS = 32
+
+/**
+ * Text from the radio or from other nodes over the air is untrusted. Drop control and
+ * format characters (including bidi overrides such as U+202E that can make one name look
+ * like another), line/paragraph separators and unpaired surrogates, and cap the length.
+ */
+fun cleanText(s: String, maxChars: Int = MAX_TEXT_CHARS): String {
+    val sb = StringBuilder(minOf(s.length, maxChars))
+    var i = 0
+    while (i < s.length && sb.length < maxChars) {
+        val cp = s.codePointAt(i)
+        i += Character.charCount(cp)
+        when (Character.getType(cp)) {
+            Character.CONTROL.toInt(), Character.FORMAT.toInt(), Character.SURROGATE.toInt(),
+            Character.LINE_SEPARATOR.toInt(), Character.PARAGRAPH_SEPARATOR.toInt(),
+            Character.UNASSIGNED.toInt(), Character.PRIVATE_USE.toInt() -> continue
+        }
+        if (sb.length + Character.charCount(cp) > maxChars) break
+        sb.appendCodePoint(cp)
+    }
+    return sb.toString().trim()
 }
 
 internal fun putU32le(out: ByteArray, at: Int, v: Long) {

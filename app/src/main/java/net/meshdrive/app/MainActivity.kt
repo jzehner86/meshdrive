@@ -51,6 +51,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
+import net.meshdrive.protocol.cleanText
 
 class MainActivity : ComponentActivity() {
 
@@ -103,7 +104,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun addFound(address: String, name: String) {
-        if (found.none { it.first == address }) found.add(address to name)
+        // Names come from whatever BLE device is advertising nearby: treat them as untrusted.
+        if (found.none { it.first == address }) found.add(address to cleanText(name, 48))
     }
 
     private val scanCallback = object : ScanCallback() {
