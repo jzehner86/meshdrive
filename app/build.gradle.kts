@@ -19,8 +19,9 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with the debug key so the CI artifact installs without a keystore.
-            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            // No signingConfig here on purpose: release APKs come out unsigned and must be
+            // signed with a key kept outside this repo (e.g. apksigner, or Play App Signing).
         }
     }
 
