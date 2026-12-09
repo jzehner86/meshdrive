@@ -179,7 +179,7 @@ function render(fit){
   if($('showTrack').checked){const segs=[];let cur=[];for(const e of D.ev){if(e.type!=='gps')continue;if(e._off){if(cur.length>1)segs.push(cur);cur=[];continue}cur.push([e.lat,e.lon])}if(cur.length>1)segs.push(cur);
     layers.track=L.polyline(segs,{color:"#d6127e",weight:1.5,opacity:.7}).addTo(map)}
   const rg=L.layerGroup();
-  for(const r of D.reps.values())if(r.lat!=null&&(!r.role||r.role==='repeater'||r.n)){L.circleMarker([r.lat,r.lon],{radius:r.n?7:5,color:'#fff',weight:2,fillColor:r.n?'#a8551b':'#8a969c',fillOpacity:1}).bindTooltip(r.name||r.id,{permanent:true,direction:'right',className:'rlabel',offset:[8,0]}).bindPopup(`<b>${esc(r.name||r.id)}</b><br>Hash ${esc(r.id)}<br>${r.n?`Heard ${r.n} times, best SNR ${esc(fmt(r.best))}`:'Not heard on this drive'}`).addTo(rg)}
+  for(const r of D.reps.values())if(r.lat!=null&&(!r.role||r.role==='repeater'||r.n)){L.circleMarker([r.lat,r.lon],{radius:r.n?7:5,color:'#fff',weight:2,fillColor:r.n?'#a8551b':'#8a969c',fillOpacity:1}).bindTooltip(esc(r.name||r.id),{permanent:true,direction:'right',className:'rlabel',offset:[8,0]}).bindPopup(`<b>${esc(r.name||r.id)}</b><br>Hash ${esc(r.id)}<br>${r.n?`Heard ${r.n} times, best SNR ${esc(fmt(r.best))}`:'Not heard on this drive'}`).addTo(rg)}
   for(const e of D.ev)if(e.type==='mark')L.circleMarker([e.lat,e.lon],{radius:5,color:'#13242e',weight:2,fillColor:'#fff',fillOpacity:1}).bindPopup(esc(e.text)).addTo(rg);
   layers.reps=rg.addTo(map);
   if(fit&&list.length)map.fitBounds(L.latLngBounds(list.flatMap(c=>c.b)),{padding:[20,20]});

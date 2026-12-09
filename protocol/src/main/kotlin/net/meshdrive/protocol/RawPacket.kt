@@ -118,7 +118,7 @@ data class Advert(
             }
             if (flags and FEAT1 != 0) i += 2
             if (flags and FEAT2 != 0) i += 2
-            val name = if (flags and NAME != 0 && i < p.size) String(p, i, p.size - i, Charsets.UTF_8).trimEnd('\u0000') else null
+            val name = if (flags and NAME != 0 && i < p.size) p.cString(i, p.size - i).ifEmpty { null } else null
             return Advert(pk, ts, flags and 0x0F, name, lat, lon)
         }
     }

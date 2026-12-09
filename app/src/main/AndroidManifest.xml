@@ -24,6 +24,8 @@
 
     <application
         android:allowBackup="false"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="@string/app_name"
         android:icon="@android:drawable/ic_menu_mylocation"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">

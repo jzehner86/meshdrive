@@ -6,3 +6,8 @@ local.properties
 .DS_Store
 captures/
 *.keystore
+*.jks
+*.p12
+*.pem
+keystore.properties
+signing.properties

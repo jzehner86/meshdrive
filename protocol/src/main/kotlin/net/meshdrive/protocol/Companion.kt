@@ -196,7 +196,7 @@ sealed class Frame {
             val bw = f.u32le(i); i += 4   // kHz * 1000
             val sf = f.u8(i++)
             val cr = f.u8(i++)
-            val name = String(f, i, f.size - i, Charsets.UTF_8)
+            val name = f.cString(i, f.size - i)
             return SelfInfo(advType, tx, maxTx, pk, lat, lon, freq / 1000.0, bw / 1000.0, sf, cr, name)
         }
 
