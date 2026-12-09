@@ -356,7 +356,7 @@ class DriveService : Service() {
                 writeLine(DriveLog.rx(now, lastFix, f, lookup))
                 RawPacket.parse(f.raw)?.via?.let { heardIds.add(it) }
                 RawPacket.parse(f.raw)?.advert?.let { adv ->
-                    contacts[adv.publicKey.toHex()] = DriveLog.NodeInfo(adv.name, AdvType.role(adv.nodeType))
+                    remember(adv.publicKey.toHex(), DriveLog.NodeInfo(adv.name, AdvType.role(adv.nodeType), adv.lat, adv.lon), "advert")
                 }
                 _state.update { it.copy(rxPackets = it.rxPackets + 1, nodesHeard = heardIds.size) }
             }
@@ -369,11 +369,36 @@ class DriveService : Service() {
                     heardIds.add(r.publicKey.toHex(0, 1))
                 }
             }
-            is Frame.Contact -> contacts[f.publicKey.toHex()] = DriveLog.NodeInfo(f.name, AdvType.role(f.type))
-            is Frame.NewAdvert -> contacts[f.contact.publicKey.toHex()] =
-                DriveLog.NodeInfo(f.contact.name, AdvType.role(f.contact.type))
+            is Frame.Contact -> remember(f.publicKey.toHex(), DriveLog.NodeInfo(f.name, AdvType.role(f.type), f.lat, f.lon), "contacts")
+            is Frame.NewAdvert -> remember(
+                f.contact.publicKey.toHex(),
+                DriveLog.NodeInfo(f.contact.name, AdvType.role(f.contact.type), f.contact.lat, f.contact.lon),
+                "advert",
+            )
             else -> Unit
         }
+    }
+
+    /** Positions already written to the log, so each node's position is logged once. */
+    private val loggedPositions = ConcurrentHashMap<String, Pair<Double, Double>>()
+
+    /**
+     * Updates the node table, keeping a known position when the new info has none, and logs a
+     * node line when we learn a repeater/room/sensor position (companions are people: not logged).
+     */
+    private fun remember(key: String, info: DriveLog.NodeInfo, source: String) {
+        val old = contacts[key]
+        val merged = if (!info.hasPosition && old?.hasPosition == true) info.copy(lat = old.lat, lon = old.lon) else info
+        contacts[key] = merged.copy(name = merged.name?.takeIf { it.isNotBlank() } ?: old?.name)
+        if (writer != null) logNode(key, contacts[key]!!, source)
+    }
+
+    private fun logNode(key: String, info: DriveLog.NodeInfo, source: String) {
+        if (!info.hasPosition || info.role == AdvType.role(AdvType.CHAT)) return
+        val pos = info.lat!! to info.lon!!
+        if (loggedPositions[key] == pos) return
+        loggedPositions[key] = pos
+        writeLine(DriveLog.node(System.currentTimeMillis(), key, info, source))
     }
 
     // ---- GPS ----
@@ -437,6 +462,8 @@ class DriveService : Service() {
             )
         )
         writeStatus("ble_connected")
+        // Contacts were loaded from the radio before the log opened: write their positions now.
+        contacts.forEach { (key, info) -> logNode(key, info, "contacts") }
         lastFix?.let { writeLine(DriveLog.gps(it)) }
         _state.update { it.copy(logFile = file.name) }
     }

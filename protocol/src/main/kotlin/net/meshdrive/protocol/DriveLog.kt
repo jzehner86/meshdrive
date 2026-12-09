@@ -135,7 +135,24 @@ object DriveLog {
         fun find(idHex: String): NodeInfo?
     }
 
-    data class NodeInfo(val name: String?, val role: String?)
+    /** What we know about a node. lat/lon are the node's own advertised position, if any. */
+    data class NodeInfo(val name: String?, val role: String?, val lat: Double? = null, val lon: Double? = null) {
+        val hasPosition: Boolean get() = lat != null && lon != null && !(lat == 0.0 && lon == 0.0)
+    }
+
+    /**
+     * A known node and its advertised position, from the radio's contact list or an advert.
+     * Lets the viewer place repeaters even when no advert was heard during the drive
+     * (repeaters only flood an advert every few hours).
+     */
+    fun node(nowMillis: Long, publicKeyHex: String, info: NodeInfo, source: String): String =
+        Json().put("type", "node").put("t", iso(nowMillis))
+            .put("src", publicKeyHex).put("id", publicKeyHex.take(2))
+            .put("src_name", info.name).put("src_role", info.role)
+            .put("src_lat", if (info.hasPosition) info.lat else null, 6)
+            .put("src_lon", if (info.hasPosition) info.lon else null, 6)
+            .put("source", source)
+            .toString()
 
     fun rx(nowMillis: Long, fix: Fix?, rx: Frame.RxLog, lookup: NodeLookup): String {
         val j = base("rx", nowMillis, fix).put("snr", rx.snr).put("rssi", rx.rssi)
@@ -184,13 +201,19 @@ object DriveLog {
         val best = replies.maxBy { minOf(it.snrOut, it.snrBack) }
         val items = replies.map { r ->
             val key = r.publicKey.toHex()
-            Json().put("node", key).put("id", key.substring(0, 2)).put("name", lookup.find(key)?.name)
+            val info = lookup.find(key)
+            Json().put("node", key).put("id", key.substring(0, 2)).put("name", info?.name)
                 .put("snr_out", r.snrOut).put("snr_back", r.snrBack).put("rssi", r.rssi)
+                .put("src_lat", if (info?.hasPosition == true) info.lat else null, 6)
+                .put("src_lon", if (info?.hasPosition == true) info.lon else null, 6)
         }
         val bestKey = best.publicKey.toHex()
+        val bestInfo = lookup.find(bestKey)
         return j.put("ok", true).put("heard", replies.size)
             .put("snr_out", best.snrOut).put("snr_back", best.snrBack).put("rssi", best.rssi)
-            .put("target", bestKey.substring(0, 2)).put("target_name", lookup.find(bestKey)?.name)
+            .put("target", bestKey.substring(0, 2)).put("target_name", bestInfo?.name)
+            .put("target_lat", if (bestInfo?.hasPosition == true) bestInfo.lat else null, 6)
+            .put("target_lon", if (bestInfo?.hasPosition == true) bestInfo.lon else null, 6)
             .putObjects("replies", items).put("window_ms", windowMs)
             .toString()
     }

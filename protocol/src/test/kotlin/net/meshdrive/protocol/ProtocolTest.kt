@@ -139,6 +139,19 @@ class ProtocolTest {
         assertTrue(none.contains("\"ok\":false,\"err\":\"timeout\""), none)
     }
 
+    @Test fun nodeLineAndProbePositions() {
+        val info = DriveLog.NodeInfo("Hill", "repeater", 42.5, -93.25)
+        val line = DriveLog.node(1_765_000_000_000, key.toHex(), info, "contacts")
+        assertTrue(line.contains("\"type\":\"node\""), line)
+        assertTrue(line.contains("\"src_lat\":42.5,\"src_lon\":-93.25"), line)
+        val noPos = DriveLog.node(1_765_000_000_000, key.toHex(), DriveLog.NodeInfo("X", "repeater", 0.0, 0.0), "contacts")
+        assertTrue(!noPos.contains("src_lat"), noPos)
+        val r = DiscoverReply(1, 2, key, -2.5, -6.0, -108)
+        val p = DriveLog.probe(1_765_000_000_000, null, 1, 12000, listOf(r), { info })
+        assertTrue(p.contains("\"target_lat\":42.5,\"target_lon\":-93.25"), p)
+        assertTrue(p.contains("\"rssi\":-108,\"src_lat\":42.5"), p)
+    }
+
     @Test fun isoAlwaysHasMillis() {
         assertEquals("2025-12-06T05:46:40.000Z", DriveLog.iso(1_765_000_000_000))
     }
