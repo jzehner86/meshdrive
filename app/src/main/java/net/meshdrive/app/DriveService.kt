@@ -108,7 +108,21 @@ class DriveService : Service() {
             ctx.startService(Intent(ctx, DriveService::class.java).setAction(ACTION_MARK).putExtra(EXTRA_TEXT, text))
         }
 
-        fun logDir(ctx: Context): File = File(ctx.getExternalFilesDir(null), "drives").apply { mkdirs() }
+        /**
+         * Drive logs live in internal app-private storage (/data/data/<pkg>/files/drives), which
+         * no other app can read on any Android version. Logs written by v0.1.x to the
+         * app-specific external directory are moved here the first time this runs.
+         */
+        fun logDir(ctx: Context): File {
+            val dir = File(ctx.filesDir, "drives").apply { mkdirs() }
+            ctx.getExternalFilesDir(null)?.let { File(it, "drives") }?.listFiles()?.forEach { old ->
+                val dest = File(dir, old.name)
+                if (!dest.exists() && !old.renameTo(dest)) {
+                    try { old.copyTo(dest); old.delete() } catch (_: Exception) {}
+                }
+            }
+            return dir
+        }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
